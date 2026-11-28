@@ -2929,6 +2929,13 @@
     return worldParts("nam", new Date()).h >= HN1_GIO;
   }
 
+  // Phần truyện thêm đã có audio: mở luôn, gắn nhãn "new" tới khi nghe xong.
+  function khoaThemMo(t){
+    const st = STORIES[t.id];
+    if (!st || !st.audio) return false;
+    return true;                                   // có audio là mở luôn
+  }
+
   // ---- đánh số các truyện ở giữa ----
   // Truyện mở đầu giữ dấu ✦, truyện khép lại giữ ✧. Mọi truyện còn lại nằm
   // chung MỘT dãy số La Mã, xếp theo ngày chúng mở ra — nên Minh nhìn số là
@@ -2936,15 +2943,16 @@
   // Những phần truyện chưa có audio: hiện tên, đang khoá. `sauNgay` = ngày của cặp bài mà nó đứng sau.
   const KHOA_SVG = '<svg class="o-khoa" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>';
   const MSG_SUA = "phần truyện này đang trong quá trình sửa chữa, chờ em chút nha";
+  const MSG_NGHE_TRUOC = "anh nghe xong phần trước đã nha, rồi em kể tiếp";
   const MSG_HAI_BAI = "để nghe câu chuyện này thì anh cần mở khoá cả hai bài hát nhaaa";
   const TRUYEN_KHOA = [
-    { id:"ts-2", ten:"Thứ Sáu - Cậu ấy", he:"thu-sau", sauNgay:6, ngay:"2026-11-09~a", msg:MSG_SUA },
+    { id:"ts-2", ten:"Thứ Sáu - Cậu ấy", he:"thu-sau", sauNgay:6, ngay:"2026-11-09~a", msg:MSG_SUA, audio:"assets/stories/thusau2.mp3?v=1" },
     { id:"ts-3", ten:"Thứ Sáu - Căn hộ 374 và Phòng 329", he:"thu-sau", sauNgay:6, ngay:"2026-11-09~b", msg:MSG_SUA },
     { id:"ts-4", ten:"Thứ Sáu - Chiều Thứ Sáu", he:"thu-sau", sauNgay:6, ngay:"2026-11-09~c", msg:MSG_SUA },
     { id:"cau-ay-2", ten:"Cậu ấy - Khoảng cách 6 tiếng", bieu:"p8", sauNgay:8, ngay:"2026-11-15~", msg:MSG_HAI_BAI }
   ];
   TRUYEN_KHOA.forEach(t => {
-    STORIES[t.id] = { bo:false, n:"", audio:"", khoaThem:true, bieu:t.bieu || "", he:t.he || undefined,
+    STORIES[t.id] = { bo:false, n:"", audio:t.audio || "", khoaThem:true, bieu:t.bieu || "", he:t.he || undefined,
       title:{ vi:t.ten, en:t.ten, zh:t.ten }, ask:{ vi:"", en:"", zh:"" } };
   });
   Object.keys(STORIES).forEach(k => { STORIES[k].__id = k; });
@@ -3092,6 +3100,7 @@
          + (xeWaveCho() && truyenChuaNghe(XE_WAVE_ID) ? 1 : 0)
          + (td3Cho() && truyenChuaNghe(TD3_ID) ? 1 : 0)
          + (hn1Cho() && truyenChuaNghe(HN1_ID) ? 1 : 0)
+         + TRUYEN_KHOA.filter(t => khoaThemMo(t) && truyenChuaNghe(t.id)).length
          + (ketCho()    && truyenChuaNghe(KET_ID)    ? 1 : 0);
   }
 
@@ -5273,16 +5282,31 @@
     const veKhoaThem = (denNgay) => TRUYEN_KHOA.forEach(t => {
       if (daVeKhoaThem[t.id] || t.sauNgay >= denNgay) return;
       const cp = PAIRS.find(q => q.day === t.sauNgay);
-      if (!cp || !(daToiLuot("nam", cp.nam) || daToiLuot("nu", cp.nu))) return;
+      if (!cp || !(khoaThemMo(t) || daToiLuot("nam", cp.nam) || daToiLuot("nu", cp.nu))) return;
       daVeKhoaThem[t.id] = true;
       const st = STORIES[t.id];
+      if (khoaThemMo(t)){
+        waiting++;
+        const moi = !progress.opened[t.id];
+        const hang = document.createElement("button");
+        hang.className = "row nu" + (moi ? " unread" : "");
+        hang.dataset.truyen = t.id;
+        hang.innerHTML =
+          '<span class="hour">' + dauTruyen(st) + '</span>' +
+          '<span class="name">' + (moi ? '<i class="heart"></i>' : "") +
+            (st.title[currentLang] || st.title.vi) + (truyenChuaNghe(t.id) ? ' <em class="moi-nhan moi-moi">new</em>' : "") + '</span>' +
+          '<span class="mark"></span>';
+        hang.addEventListener("click", () => playStory(t.id));
+        storyList.appendChild(hang);
+        return;
+      }
       const kh = document.createElement("button");
       kh.className = "row nu khoa";
       kh.innerHTML =
         '<span class="hour">' + dauTruyen(st) + '</span>' +
         '<span class="name">' + (st.title[currentLang] || st.title.vi) + '</span>' +
         '<span class="mark">' + KHOA_SVG + '</span>';
-      kh.addEventListener("click", () => showLoiKhoa([t.msg]));
+      kh.addEventListener("click", () => showLoiKhoa([st.audio ? MSG_NGHE_TRUOC : t.msg]));
       storyList.appendChild(kh);
     });
     PAIRS.forEach(p => {
