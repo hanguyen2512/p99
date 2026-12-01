@@ -747,7 +747,7 @@
     font-size:1.05rem; color:#a8906a; letter-spacing:.04em; padding:.1em .15em;
     border-radius:8px; cursor:pointer;
   }
-  .row.cap-sang{ animation:capSang 1.2s ease-in-out 3; }
+  .row.cap-sang{ animation:capSang 1.2s ease-in-out 2; }
   .row.cap-sang .cap-dau{ color:#f1d98a; }
   .row .cap-dau.dao{ color:#e7a7bd; }
   .row.cap-sang .cap-dau.dao{ color:#f6c3d4; }
@@ -756,8 +756,8 @@
   .moi-nhan{ font-style:normal; font-size:.62em; letter-spacing:.06em; padding:.1em .6em; margin-left:.4em; border-radius:99px; color:#f6c3d4; letter-spacing:.04em; border:1px solid rgba(240,170,200,.6); vertical-align:.15em; white-space:nowrap; }
   @keyframes moiMo{ 0%,100%{ background-color:rgba(240,175,205,.04); box-shadow:inset 2px 0 0 rgba(240,170,200,.9), 0 0 0 rgba(240,170,200,0); } 50%{ background-color:rgba(240,175,205,.26); box-shadow:inset 2px 0 0 rgba(255,190,220,1), 0 0 18px rgba(240,170,200,.55); } }
   @media (prefers-reduced-motion: reduce){ .row.moi-mo{ animation:none; } }
-  @keyframes capSang{ 0%,100%{ background:transparent; } 50%{ background:rgba(214,176,92,.16); } }
-  @media (prefers-reduced-motion: reduce){ .row.cap-sang{ animation:none; background:rgba(214,176,92,.16); } }
+  @keyframes capSang{ 0%,100%{ background:transparent; } 50%{ background:rgba(214,176,92,.28); } }
+  @media (prefers-reduced-motion: reduce){ .row.cap-sang{ animation:none; background:rgba(214,176,92,.22); } }
   .row .name{ flex:1; font-size:1.05rem; font-style:italic; line-height:1.45; }
   .row.nam .name{ color:var(--brass); }
   .row.nu  .name{ color:#9ab4cc; }
@@ -4579,7 +4579,11 @@
       }
     });
     video.addEventListener("ended", () => {
-      if (cur.data === HIDDEN){ if (!progress.anXong) chuoiBaiAn(); return; }
+      if (cur.data === HIDDEN){
+        if (!progress.anXong){ chuoiBaiAn(); return; }
+        if (phatDangMo() && dsPhat.loai === "bai") chuyenMuc(1, true);   // bài ẩn đứng cuối: hết thì dừng
+        return;
+      }
       // đang phát tất cả: hết bài này thì sang bài kế (bài lặp lại thì không bao giờ tới đây)
       if (phatDangMo() && dsPhat.loai === "bai") chuyenMuc(1, true);
     });
@@ -4944,16 +4948,24 @@
     const coBai = (w, h) => co.some(x => x.world === w && x.h === h);
     const ds = [];
     PAIRS.forEach(p => {
-      if (coBai("nam", p.nam) && coBai("nu", p.nu)){ ds.push({ world: "nam", h: p.nam }); ds.push({ world: "nu", h: p.nu }); }
+      // đủ cặp thì bên Minh rồi bên chị; thiếu một bài thì vẫn phát bài còn lại
+      if (coBai("nam", p.nam)) ds.push({ world: "nam", h: p.nam });
+      if (coBai("nu", p.nu))   ds.push({ world: "nu",  h: p.nu });
     });
     return ds;
   }
+  // Bài ẩn (Friday Night): đã mở ra thì luôn đứng CUỐI danh sách, kiểu phát nào cũng vậy.
+  function baiAnMo(){ return !!(HIDDEN.video && (progress.hidden || dangHoaMot())); }
+  function themBaiAn(ds){ return baiAnMo() ? ds.concat([{ world: null, h: null, an: true }]) : ds; }
   function batDauDanhSach(loai, ngau){
-    const ds = ngau === "cap" ? dsTheoCap() : (loai === "bai" ? dsBaiHienCo() : dsTruyenHienCo());
-    if (!ds.length) return;
+    let ds = ngau === "cap" ? dsTheoCap() : (loai === "bai" ? dsBaiHienCo() : dsTruyenHienCo());
+    if (loai === "bai" && !ds.length && !baiAnMo()) return;
+    if (loai !== "bai" && !ds.length) return;
     // kieu: "tat" (lần lượt) | "ngau" (xáo trộn) | "cap" (từng cặp bài một, xem dsTheoCap)
     const kieu = ngau === "cap" ? "cap" : (ngau ? "ngau" : "tat");
-    dsPhat = { loai, ds: kieu === "ngau" ? xaoTron(ds) : ds, i: 0, ngauNhien: kieu === "ngau", kieu };
+    if (loai === "bai") ds = themBaiAn(kieu === "ngau" ? xaoTron(ds) : ds);   // bài ẩn luôn ở cuối
+    else if (kieu === "ngau") ds = xaoTron(ds);
+    dsPhat = { loai, ds, i: 0, ngauNhien: kieu === "ngau", kieu };
     loiLienTiep = 0;
     capNhatNutDanhSach();
     if (loai === "bai" && !portal.classList.contains("open")){
@@ -4971,6 +4983,14 @@
     const it = dsPhat.ds[dsPhat.i];
     if (!it) return;
     if (dsPhat.loai === "truyen"){ playStory(it, true); return; }
+    if (it.an){                                        // bài ẩn, luôn đứng cuối
+      loiLienTiep = 0;
+      const va = portal.classList.contains("open") ? artworksEl.querySelector("video") : null;
+      if (va && va.__napBai){ va.__napBai(HIDDEN, null, null); va.play().catch(() => {}); }
+      else { openHidden(true); const v3 = artworksEl.querySelector("video"); if (v3) v3.play().catch(() => {}); }
+      capNhatNutDanhSach();
+      return;
+    }
     const song = songLive(it.world, it.h);
     if (!song){                                        // mục này mở không được: sang mục kế
       if (++loiLienTiep < dsPhat.ds.length) chuyenMuc(1, true); else ketThucDanhSach();
@@ -5106,17 +5126,25 @@
     return cp ? '<span class="cap-dau" role="button" data-cap="' + cp.id + '" title="cặp bài">' + capKyHtml(cp) + '</span>' : "";
   }
   let capSangHen = 0;
-  function capSang(id){
+  function capSang(id, hangBam){
     albumList.querySelectorAll(".row.cap-sang").forEach(r => r.classList.remove("cap-sang"));
-    albumList.querySelectorAll('.row[data-cap="' + id + '"]').forEach(r => r.classList.add("cap-sang"));
+    const hang = albumList.querySelectorAll('.row[data-cap="' + id + '"]');
+    hang.forEach(r => r.classList.add("cap-sang"));
+    // Danh sách dài thì bài đi cặp có thể nằm ngoài màn hình: cuộn tới đó cho Minh thấy nó sáng.
+    // Bấm lại ký hiệu ở bài kia thì cuộn ngược về, nên hai bài đi qua đi lại được.
+    const kia = [...hang].find(r => r !== hangBam);
+    if (kia){
+      try { kia.scrollIntoView({ behavior: "smooth", block: "center" }); }
+      catch(e){ kia.scrollIntoView(); }
+    }
     clearTimeout(capSangHen);
-    capSangHen = setTimeout(() => albumList.querySelectorAll(".row.cap-sang").forEach(r => r.classList.remove("cap-sang")), 3600);
+    capSangHen = setTimeout(() => albumList.querySelectorAll(".row.cap-sang").forEach(r => r.classList.remove("cap-sang")), 2500);
   }
   albumList.addEventListener("click", e => {
     const c = e.target.closest && e.target.closest(".cap-dau");
     if (!c) return;
     e.stopPropagation(); e.preventDefault();
-    capSang(c.dataset.cap);
+    capSang(c.dataset.cap, c.closest(".row"));
   }, true);
 
   function renderAlbum(){
@@ -5852,8 +5880,8 @@
       showToast("You have unlocked a new story.", () => openShelf(storyShelf));
     }, 1600);
   }
-  function openHidden(){
-    ketThucDanhSach();
+  function openHidden(tuDanhSach){
+    if (!tuDanhSach) ketThucDanhSach();
     lastFocused = document.activeElement;
     artworksEl.innerHTML = "";
     artworksEl.appendChild(buildPanel(HIDDEN, null, null));
