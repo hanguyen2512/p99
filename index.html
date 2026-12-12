@@ -5030,16 +5030,52 @@
   }
 
   // hai nút ở đầu Ngăn nhạc / Ngăn truyện
+  // ---- phát theo truyện ----
+  const KHOA_THEO_TRUYEN = "wanxia-theotruyen-v1";
+  function cheDoTheoTruyen(){ try { return localStorage.getItem(KHOA_THEO_TRUYEN) === "1"; } catch(e){ return false; } }
+  function datCheDoTheoTruyen(bat){ try { localStorage.setItem(KHOA_THEO_TRUYEN, bat ? "1" : "0"); } catch(e){} }
+  var tuHangTruyen = null;       // truyện vừa được BẤM trong Ngăn truyện (đặt ngay trước khi playStory chạy)
+  // Phần đã nghe của cùng series nằm sau truyện này, đúng thứ tự trên màn hình.
+  function dsCungSeries(pid){
+    const st = STORIES[pid];
+    if (!st || !st.he || !progress.stories[pid]) return [pid];   // truyện lẻ, hay lần nghe đầu: nghe riêng như cũ
+    const ids = Array.prototype.map.call(storyList.querySelectorAll("button.row[data-truyen]"), r => r.dataset.truyen);
+    const i = ids.indexOf(pid);
+    if (i < 0) return [pid];
+    const sau = ids.slice(i + 1).filter(id => STORIES[id] && STORIES[id].he === st.he && STORIES[id].audio && progress.stories[id]);
+    return [pid].concat(sau);
+  }
+  storyList.addEventListener("click", e => {
+    const r = e.target.closest && e.target.closest("button.row[data-truyen]");
+    tuHangTruyen = r ? r.dataset.truyen : null;
+  }, true);
   function hangDieuKhien(loai){
     const w = document.createElement("div");
     w.className = "pl-top";
     const a = taoNutPhat("phát tất cả", BT_PHAT, "pl-btn");
-    const b = taoNutPhat("ngẫu nhiên", BT_NGAU, "pl-btn");
     a.dataset.pl = "tat";  a.dataset.loai = loai;
-    b.dataset.pl = "ngau"; b.dataset.loai = loai;
     a.addEventListener("click", () => batDauDanhSach(loai, false));
+    w.appendChild(a);
+    if (loai === "truyen"){
+      // "Phát theo truyện": bật lên rồi, bấm vào một phần của series nào thì phần đó phát xong
+      // sẽ tự sang các phần kế của cùng series. Tắt thì bấm truyện nào nghe truyện đó.
+      const t = taoNutPhat("phát theo truyện", BT_CAP, "pl-btn");
+      t.dataset.tg = "theotruyen";
+      t.classList.toggle("on", cheDoTheoTruyen());
+      t.setAttribute("aria-pressed", cheDoTheoTruyen() ? "true" : "false");
+      t.addEventListener("click", () => {
+        const bat = !cheDoTheoTruyen();
+        datCheDoTheoTruyen(bat);
+        t.classList.toggle("on", bat);
+        t.setAttribute("aria-pressed", bat ? "true" : "false");
+      });
+      w.appendChild(t);
+      return w;
+    }
+    const b = taoNutPhat("ngẫu nhiên", BT_NGAU, "pl-btn");
+    b.dataset.pl = "ngau"; b.dataset.loai = loai;
     b.addEventListener("click", () => batDauDanhSach(loai, true));
-    w.appendChild(a); w.appendChild(b);
+    w.appendChild(b);
     if (loai === "bai" && dsTheoCap().length){        // chỉ hiện khi đã có ít nhất một cặp nghe đủ
       const c = taoNutPhat("phát theo cặp", BT_CAP, "pl-btn");
       c.dataset.pl = "cap"; c.dataset.loai = loai;
@@ -5616,7 +5652,12 @@
   // Truyện chỉ nghe một lần — tua tới cuối cũng tính, nên chỉ cần nghe hết là xong.
   function playStory(pid, tuDanhSach){
     const st = STORIES[pid];
+    const tuHang = tuHangTruyen === pid; tuHangTruyen = null;
     if (!tuDanhSach) ketThucDanhSach();            // tự chọn một truyện thì thôi danh sách phát
+    if (!tuDanhSach && tuHang && cheDoTheoTruyen()){
+      const ds = dsCungSeries(pid);
+      if (ds.length > 1){ dsPhat = { loai: "truyen", ds, i: 0, ngauNhien: false, kieu: "theotruyen" }; capNhatNutDanhSach(); }
+    }
     if (!progress.opened[pid]){          // đã mở ra rồi thì thôi không còn là chuyện mới
       progress.opened[pid] = true;
       saveProgress();
